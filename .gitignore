@@ -1,0 +1,11 @@
+.env
+.venv/
+__pycache__/
+.pytest_cache/
+.ruff_cache/
+reports/
+.review-agent/cache/
+*.egg-info/
+build/
+dist/
+.coverage

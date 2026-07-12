@@ -1,0 +1,2 @@
+# Suppressions require a finding fingerprint, reason, and preferably an expiry date.
+suppressions: []

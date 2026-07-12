@@ -1,0 +1,51 @@
+models:
+  enabled: true
+  map_model: gpt-5.6-luna
+  reduce_model: gpt-5.6-sol
+  reasoning_effort: medium
+  max_concurrency: 4
+  dynamic_subagents: true
+  batch_chars: 60000
+  max_estimated_input_tokens: 150000
+  cache_enabled: true
+  cache_directory: .review-agent/cache/reviews
+  prompt_version: v1
+  max_specialists: 3
+
+gate:
+  fail_on:
+    - critical
+    - high
+  require_high_confidence: true
+  allow_llm_only_blocking: false
+  baseline_path: .review-agent/baseline.json
+  suppressions_path: .review-agent/suppressions.yml
+
+scan:
+  max_file_bytes: 120000
+  max_files: 1000
+  exclude:
+    - .git/**
+    - .venv/**
+    - node_modules/**
+    - dist/**
+    - build/**
+    - vendor/**
+    - reports/**
+    - .review-agent/cache/**
+
+analyzers:
+  sarif_paths:
+    - reports/**/*.sarif
+  coverage_paths:
+    - coverage.xml
+    - reports/coverage.xml
+    - coverage/lcov.info
+  run_semgrep: true
+  run_gitleaks: true
+  run_osv: false
+
+graph:
+  enabled: true
+  database: .review-agent/cache/codegraph.sqlite
+  max_neighbors: 20
