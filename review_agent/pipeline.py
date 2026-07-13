@@ -15,6 +15,7 @@ from .agent import deduplicate, review_with_openai
 from .analyzers import run_analyzers
 from .codegraph import CodeGraph, GraphStats
 from .config import AppConfig
+from .lifecycle import FindingLifecycleStore, LifecycleSummary
 from .models import Confidence, ReviewReport, ScanMetadata
 from .repository import (
     collect_files,
@@ -131,6 +132,17 @@ def run_review(
         suppressions,
         externally_verified_locations,
     )
+    revision, dirty = repository_snapshot(repo)
+    lifecycle_summary = LifecycleSummary()
+    lifecycle = FindingLifecycleStore(repo / config.gate.lifecycle_path)
+    try:
+        lifecycle_summary = lifecycle.reconcile(
+            findings,
+            revision=revision,
+            complete_snapshot=base is None,
+        )
+    finally:
+        lifecycle.close()
     counts = Counter(item.severity.value for item in findings)
     finding_label = "finding" if len(findings) == 1 else "findings"
     llm_executed = bool(deep_review and (deep_review.calls or deep_review.cache_hits))
@@ -139,25 +151,30 @@ def run_review(
         tool_names.append("codegraph")
     if llm_executed:
         tool_names.append("deepagents")
-    revision, dirty = repository_snapshot(repo)
     config_sha256 = hashlib.sha256(
         json.dumps(config.model_dump(mode="json"), sort_keys=True).encode("utf-8")
     ).hexdigest()
     enabled_analyzer_evidence = [
         run.name for run in analyzer_bundle.runs if run.status == "completed"
     ]
-    not_integrated = ["CodeQL", "license scanning", "runtime profiling or benchmarks"]
+    not_enabled = []
+    if not config.analyzers.run_codeql:
+        not_enabled.append("CodeQL (set analyzers.run_codeql: true)")
+    if not config.analyzers.run_license_scan:
+        not_enabled.append("license scanning (set analyzers.run_license_scan: true)")
+    if not config.analyzers.runtime_commands:
+        not_enabled.append("runtime profiling or benchmarks (configure analyzers.runtime_commands)")
     if not config.analyzers.run_semgrep:
-        not_integrated.append("Semgrep")
+        not_enabled.append("Semgrep (set analyzers.run_semgrep: true)")
     if not config.analyzers.run_gitleaks:
-        not_integrated.append("dedicated secret scanning (Gitleaks)")
+        not_enabled.append("dedicated secret scanning (set analyzers.run_gitleaks: true)")
     if not config.analyzers.run_osv:
-        not_integrated.append("dependency vulnerability scanning (OSV-Scanner)")
-    not_integrated.extend(
+        not_enabled.append("dependency vulnerability scanning (set analyzers.run_osv: true)")
+    unavailable = [
         f"{run.name} ({run.status})"
         for run in analyzer_bundle.runs
         if run.status in {"failed", "unavailable"}
-    )
+    ]
     report = ReviewReport(
         metadata=ScanMetadata(
             repository=str(repo.resolve()),
@@ -191,6 +208,9 @@ def run_review(
             review_depth=review_depth,
             findings_rejected=rejected,
             baseline_resolved=resolved,
+            lifecycle_opened=lifecycle_summary.opened,
+            lifecycle_reappeared=lifecycle_summary.reappeared,
+            lifecycle_resolved=list(lifecycle_summary.resolved),
             measured_evidence=[
                 "repository file manifest with selection and exclusion counts",
                 "git diff file selection" if base else "configured full-scan file selection",
@@ -214,7 +234,8 @@ def run_review(
                 if llm_executed
                 else []
             ),
-            unavailable_evidence=not_integrated,
+            not_enabled_evidence=not_enabled,
+            unavailable_evidence=unavailable,
         ),
         findings=findings,
         summary=(

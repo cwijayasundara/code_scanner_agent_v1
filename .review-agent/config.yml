@@ -43,7 +43,12 @@ analyzers:
     - coverage/lcov.info
   run_semgrep: true
   run_gitleaks: true
-  run_osv: false
+  run_osv: true
+  run_codeql: true
+  codeql_mode: ephemeral
+  run_license_scan: true
+  runtime_commands:
+    - ["uv", "run", "--no-editable", "pytest"]
 
 graph:
   enabled: true
