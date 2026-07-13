@@ -32,6 +32,9 @@ def test_markdown_contains_finding_and_diagram() -> None:
     assert "```mermaid" in output
     assert "Assurance level:" in output
     assert "## File Coverage" in output
+    assert "Lifecycle state: `new`" in output
+    assert "### Not Enabled" in output
+    assert "### Unavailable or Failed" in output
 
 
 def test_sarif_has_location(tmp_path: Path) -> None:

@@ -7,6 +7,10 @@ from pathlib import Path
 from .models import Finding, ReviewReport
 
 
+def _markdown_cell(value: str | None) -> str:
+    return (value or "").replace("|", "\\|").replace("\n", "<br>")
+
+
 def write_json(report: ReviewReport, path: Path) -> None:
     path.write_text(report.model_dump_json(indent=2), encoding="utf-8")
 
@@ -18,6 +22,7 @@ def render_markdown(report: ReviewReport) -> str:
     new_findings = [item for item in report.findings if item.state == "new" and not item.suppressed]
     existing = [item for item in report.findings if item.state == "existing" and not item.suppressed]
     suppressed = [item for item in report.findings if item.suppressed]
+    reappeared = [item for item in report.findings if item.lifecycle_state == "reappeared"]
     gate_reason = (
         f"Failed because {len(blocking)} new {'finding' if len(blocking) == 1 else 'findings'} matched the configured blocking policy."
         if blocking
@@ -53,6 +58,9 @@ def render_markdown(report: ReviewReport) -> str:
         f"- Existing baseline: {len(existing)}",
         f"- Suppressed: {len(suppressed)}",
         f"- Resolved since baseline: {len(report.metadata.baseline_resolved)}",
+        f"- First observed this scan: {report.metadata.lifecycle_opened}",
+        f"- Reappeared since a prior resolution: {len(reappeared)}",
+        f"- Resolved in complete snapshot: {len(report.metadata.lifecycle_resolved)}",
         f"- Rejected during verification: {report.metadata.findings_rejected}",
         "",
     ]
@@ -69,6 +77,7 @@ def render_markdown(report: ReviewReport) -> str:
                 f"- Source: `{finding.source}`",
                 f"- Provenance: `{finding.provenance}`",
                 f"- Baseline state: `{finding.state}`",
+                f"- Lifecycle state: `{finding.lifecycle_state}`",
                 f"- Blocking: `{str(finding.blocking).lower()}`",
                 *( [f"- CWE: `{finding.cwe}`"] if finding.cwe else [] ),
                 *( [f"- Policy: `{finding.policy_reference}`"] if finding.policy_reference else [] ),
@@ -95,9 +104,19 @@ def render_markdown(report: ReviewReport) -> str:
                 or ["- None (offline scan)"]
             ),
             "",
-            "### Not Yet Integrated",
+            "### Not Enabled",
             "",
-            *[f"- {item}" for item in report.metadata.unavailable_evidence],
+            *(
+                [f"- {item}" for item in report.metadata.not_enabled_evidence]
+                or ["- None"]
+            ),
+            "",
+            "### Unavailable or Failed",
+            "",
+            *(
+                [f"- {item}" for item in report.metadata.unavailable_evidence]
+                or ["- None"]
+            ),
             "",
             "## File Coverage",
             "",
@@ -149,7 +168,7 @@ def render_markdown(report: ReviewReport) -> str:
             "| --- | --- | ---: | ---: | --- |",
             *[
                 f"| {run.name} | {run.status} | {run.findings} | {run.duration_ms} ms | "
-                f"{(run.detail or '').replace('|', '\\|').replace('\\n', '<br>').replace(chr(10), '<br>')} |"
+                f"{_markdown_cell(run.detail)} |"
                 for run in report.metadata.analyzer_runs
             ],
             "",
@@ -183,6 +202,7 @@ def _sarif_result(finding: Finding) -> dict:
             "category": finding.category,
             "confidence": finding.confidence.value,
             "source": finding.source,
+            "lifecycleState": finding.lifecycle_state,
         },
     }
 

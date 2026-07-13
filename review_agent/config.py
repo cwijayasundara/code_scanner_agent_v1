@@ -1,6 +1,7 @@
 from __future__ import annotations
 
 from pathlib import Path
+from typing import Literal
 
 import yaml
 from pydantic import BaseModel, Field
@@ -31,6 +32,7 @@ class GateConfig(BaseModel):
     allow_llm_only_blocking: bool = False
     baseline_path: str = ".review-agent/baseline.json"
     suppressions_path: str = ".review-agent/suppressions.yml"
+    lifecycle_path: str = ".review-agent/findings.sqlite"
 
 
 class AnalyzerConfig(BaseModel):
@@ -41,6 +43,19 @@ class AnalyzerConfig(BaseModel):
     run_semgrep: bool = False
     run_gitleaks: bool = False
     run_osv: bool = False
+    run_codeql: bool = False
+    codeql_mode: Literal["ephemeral", "prebuilt"] = "ephemeral"
+    codeql_database: str | None = None
+    codeql_languages: list[str] = Field(default_factory=list)
+    codeql_build_command: list[str] = Field(default_factory=list)
+    codeql_queries: list[str] = Field(default_factory=list)
+    codeql_output: str = "reports/codeql.sarif"
+    run_license_scan: bool = False
+    license_command: list[str] = Field(
+        default_factory=lambda: ["pip-licenses", "--format=json", "--with-urls"]
+    )
+    denied_licenses: list[str] = Field(default_factory=list)
+    runtime_commands: list[list[str]] = Field(default_factory=list)
 
 
 class GraphConfig(BaseModel):

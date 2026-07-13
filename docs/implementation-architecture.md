@@ -90,12 +90,16 @@ Implemented:
 - optional Semgrep JSON execution and normalization
 - optional Gitleaks JSON execution and normalization
 - optional OSV JSON execution and normalization
+- optional ephemeral CodeQL database creation/analysis with normalized SARIF output; prebuilt
+  databases remain supported for CI
+- optional license-policy checks from a configured JSON license inventory
+- configured runtime profiler or benchmark commands, recorded as measured evidence
 
 Planned production extensions:
 
 - language-server or SCIP reference resolution
-- SBOM and license-policy evaluation
-- runtime profiler and benchmark ingestion
+- SBOM ingestion and license-policy evaluation beyond configured inventories
+- structured runtime profiler and benchmark metric ingestion
 - GitHub inline review comments with update/deduplication lifecycle
 - durable trend storage and organization-wide dashboards
 - seeded and historical benchmark corpora
@@ -106,3 +110,27 @@ The gate evaluates only new, unsuppressed findings. Confidence, severity, proven
 `allow_llm_only_blocking` policy determine eligibility. Baseline findings remain visible but do not
 block unrelated changes. The evaluation command reports precision, recall, F1, and tokens per true
 positive to prevent token optimization from silently reducing review quality.
+
+## Finding Lifecycle
+
+The baseline is an explicit human acceptance decision and remains the only mechanism that makes a
+finding non-new for gate purposes. Separately, `.review-agent/findings.sqlite` records operational
+lifecycle for every verified finding:
+
+- `new`: first observed by the agent
+- `open`: observed again in a later scan
+- `reappeared`: observed after a complete scan had resolved it
+- `resolved`: no longer observed in a complete repository scan
+
+Diff scans update observations but never resolve absent findings: a file outside a pull request is
+not evidence that its finding is fixed. Lifecycle state is reported for auditability but does not
+weaken the conservative CI gate.
+
+## GitHub Integration Boundary
+
+The local CLI is deliberately read-only with respect to the reviewed repository. A future GitHub
+App integration may post check runs, SARIF, a single summary comment, and high-confidence inline
+comments. It must use separate read and review-comment permissions, bind every run to an immutable
+head SHA, and treat fork pull requests as untrusted/offline by default. Remediation must remain a
+separate, explicitly approved workflow that proposes a patch and runs tests in an isolated worktree;
+the review coordinator never writes to a pull-request branch.

@@ -1,0 +1,236 @@
+<!doctype html>
+<html lang="en">
+<head>
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1">
+  <title>Code Scanner Agent — Architecture</title>
+  <style>
+    :root { --ink:#18212b; --muted:#627080; --line:#dfe6ec; --panel:#f7fafc; --accent:#0a6b8a; --accent-soft:#e6f5f9; --good:#17785d; --warn:#a15c00; --code:#13202b; }
+    * { box-sizing:border-box; }
+    html { scroll-behavior:smooth; }
+    body { margin:0; color:var(--ink); background:#fff; font:16px/1.58 Inter, ui-sans-serif, system-ui, -apple-system, BlinkMacSystemFont, "Segoe UI", sans-serif; }
+    aside { position:fixed; inset:0 auto 0 0; width:270px; padding:28px 20px; border-right:1px solid var(--line); background:#fbfdfe; overflow:auto; }
+    .brand { display:block; color:var(--ink); font-weight:800; letter-spacing:-.03em; line-height:1.15; text-decoration:none; font-size:18px; }
+    .eyebrow { margin:6px 0 22px; color:var(--accent); font-size:12px; font-weight:800; letter-spacing:.11em; text-transform:uppercase; }
+    nav a { display:block; margin:2px 0; padding:7px 9px; border-radius:6px; color:var(--muted); font-size:14px; text-decoration:none; }
+    nav a:hover, nav a.active { color:var(--accent); background:var(--accent-soft); font-weight:700; }
+    main { max-width:1120px; margin-left:270px; padding:48px clamp(24px, 5vw, 72px) 80px; }
+    section { padding:30px 0 38px; border-bottom:1px solid var(--line); scroll-margin-top:16px; }
+    h1,h2,h3 { letter-spacing:-.035em; line-height:1.15; }
+    h1 { max-width:850px; margin:0 0 15px; font-size:clamp(36px, 6vw, 62px); }
+    h2 { margin:0 0 12px; font-size:30px; }
+    h3 { margin:18px 0 7px; font-size:18px; }
+    p { max-width:850px; margin:8px 0; }
+    .lede { max-width:820px; color:#3c4a58; font-size:20px; }
+    .chips { display:flex; flex-wrap:wrap; gap:8px; margin:22px 0 0; }
+    .chip { padding:5px 9px; border:1px solid #b9dfe9; border-radius:999px; background:var(--accent-soft); color:#075a74; font-size:13px; font-weight:700; }
+    .callout { max-width:900px; margin:20px 0; padding:15px 17px; border-left:4px solid var(--accent); background:var(--panel); }
+    .callout strong { color:#075a74; }
+    .grid { display:grid; grid-template-columns:repeat(auto-fit,minmax(220px,1fr)); gap:14px; margin:18px 0; }
+    .card { padding:15px; border:1px solid var(--line); border-radius:9px; background:#fff; }
+    .card p { color:var(--muted); font-size:14px; }
+    pre { margin:17px 0; padding:18px; overflow:auto; border-radius:9px; background:var(--code); color:#d9edf4; font:13px/1.5 ui-monospace,SFMono-Regular,Menlo,Consolas,monospace; white-space:pre; }
+    code { padding:1px 4px; border-radius:4px; background:#eff4f7; font-size:.9em; }
+    pre code { padding:0; background:transparent; }
+    table { width:100%; margin:16px 0; border-collapse:collapse; font-size:14px; }
+    th,td { padding:10px; border:1px solid var(--line); text-align:left; vertical-align:top; }
+    th { background:var(--panel); }
+    .yes { color:var(--good); font-weight:800; }
+    .note { color:var(--muted); font-size:14px; }
+    footer { padding-top:28px; color:var(--muted); font-size:14px; }
+    @media (max-width:850px) { aside { position:sticky; z-index:2; width:auto; height:auto; padding:12px 18px; border-right:0; border-bottom:1px solid var(--line); } .brand,.eyebrow { display:inline; margin-right:12px; } .eyebrow { font-size:10px; } nav { display:flex; gap:2px; overflow:auto; margin-top:8px; } nav a { flex:none; } main { margin-left:0; padding:34px 22px 60px; } }
+  </style>
+</head>
+<body>
+  <aside>
+    <a class="brand" href="#overview">Code Scanner Agent</a>
+    <p class="eyebrow">Architecture guide</p>
+    <nav aria-label="Document navigation">
+      <a href="#overview">1. Tool overview</a>
+      <a href="#runtime">2. Review runtime</a>
+      <a href="#deep-agent">3. Deep Agent / RLM pattern</a>
+      <a href="#evidence">4. Evidence adapters</a>
+      <a href="#graph">5. Code graph</a>
+      <a href="#verification">6. Verification & gates</a>
+      <a href="#trust">7. Trust boundaries</a>
+      <a href="#state">8. State & reporting</a>
+      <a href="#delivery">9. CI delivery</a>
+      <a href="#repo-map">10. Repository map</a>
+      <a href="#operations">11. Operating it</a>
+    </nav>
+  </aside>
+  <main>
+    <section id="overview">
+      <p class="eyebrow">Implementation architecture · July 2026</p>
+      <h1>An evidence-first deep code-review system.</h1>
+      <p class="lede">Code Scanner Agent reviews a repository or pull-request diff, combines deterministic security and quality evidence with specialised LLM review, verifies every finding, and emits developer- and CI-consumable reports.</p>
+      <div class="chips"><span class="chip">CI-native</span><span class="chip">Diff-aware</span><span class="chip">Evidence-backed</span><span class="chip">Read-only agents</span><span class="chip">SARIF output</span></div>
+      <div class="callout"><strong>What it is:</strong> this repository implements a DeepAgents-based system with an RLM-inspired map/reduce review pattern. It is not presented as a standalone implementation of a generic Recursive Language Model research framework: DeepAgents supplies the agent runtime, and the project applies recursive delegation where it adds review coverage.</div>
+      <div class="grid">
+        <div class="card"><h3>Inputs</h3><p>Git ref/diff, repository files, policies, existing graph cache, dependency manifests, test coverage and configured external analyzer output.</p></div>
+        <div class="card"><h3>Decision</h3><p>Deterministic analyzers and specialist agents create candidate findings. Validation, provenance, baselines and policy decide what is actionable.</p></div>
+        <div class="card"><h3>Outputs</h3><p>JSON, Markdown, SARIF and CI summary reports; lifecycle status; evidence availability; and a non-zero CI result when the quality gate fails.</p></div>
+      </div>
+    </section>
+
+    <section id="runtime">
+      <h2>Review runtime</h2>
+      <p><code>review_agent.cli</code> exposes <code>scan</code>, <code>ci</code>, <code>baseline</code>, and <code>evaluate</code>. The pipeline is deliberately evidence-first: model review enhances deterministic analysis; it does not replace it.</p>
+      <pre><code>CLI / GitHub Actions
+        │
+        ▼
+load config + validate checked-out Git ref
+        │
+        ├── collect changed files, policies, manifests and coverage
+        ├── run deterministic evidence adapters
+        ├── incrementally update SQLite code graph
+        └── (online mode) run DeepAgents specialist review
+                         │
+                         ▼
+deduplicate → validate → apply baselines/suppressions → lifecycle → gate
+                         │
+                         ▼
+          JSON · Markdown · SARIF · GitHub job summary</code></pre>
+      <p>Offline mode retains file discovery, static rules, evidence adapters, graph generation, verification, lifecycle and reporting. It simply omits the OpenAI-powered review layer.</p>
+    </section>
+
+    <section id="deep-agent">
+      <h2>Deep Agent / RLM-inspired review pattern</h2>
+      <p>The model path is implemented in <code>review_agent/agent.py</code>. The coordinator first chooses specialists deterministically from changed-file paths and configured risk categories. It then assembles bounded, cached review contexts and runs batches concurrently.</p>
+      <pre><code>changed file + graph context + policies
+                 │
+                 ▼
+        deterministic specialist selection
+  security · agentic-risk · correctness · test · performance · policy
+                 │
+                 ▼
+          DeepAgents coordinator / reducer
+                 │
+          map prompts to specialist subagents
+                 │
+                 ▼
+      structured FindingBatch → pipeline verification</code></pre>
+      <div class="grid">
+        <div class="card"><h3>Map</h3><p>Specialist prompts inspect bounded slices of code and policy context. File budget logic prefers changed files, then adds relevant context within configured limits.</p></div>
+        <div class="card"><h3>Reduce</h3><p>A coordinator synthesises outputs into a structured <code>FindingBatch</code>, using a potentially different reduce model.</p></div>
+        <div class="card"><h3>Recursive delegation</h3><p>QuickJS code-interpreter middleware can allow dynamic subagent fan-out. This is the RLM-like recursive capability; it is restricted by agent permissions and a virtual filesystem.</p></div>
+      </div>
+      <p class="note">A review only enters this path when models are enabled, <code>OPENAI_API_KEY</code> is present, and there are selected files. Cache keys include source, policies, graph context, models, prompt version and specialists.</p>
+    </section>
+
+    <section id="evidence">
+      <h2>Deterministic evidence adapters</h2>
+      <p><code>review_agent/analyzers.py</code> normalises local rules and external tool results to the common finding model. Every adapter reports availability, command status and findings so missing tooling is visible rather than silently treated as a clean scan.</p>
+      <table>
+        <thead><tr><th>Evidence source</th><th>Purpose</th><th>Implementation detail</th></tr></thead>
+        <tbody>
+          <tr><td>Built-in static rules</td><td>Fast baseline for unsafe execution, credential patterns, TLS bypasses and markers.</td><td><code>scanners.py</code>; credential evidence is redacted.</td></tr>
+          <tr><td>Semgrep / Gitleaks</td><td>SAST and secret scanning.</td><td>JSON adapters with normalised severity, location and evidence.</td></tr>
+          <tr><td>OSV-Scanner</td><td>Dependency vulnerability scanning.</td><td>Runs against repository manifests and lock files.</td></tr>
+          <tr><td>CodeQL</td><td>Language-aware dataflow and semantic analysis.</td><td>Ephemeral mode creates a temporary database per supported language, analyses it, reads SARIF, then cleans it up. Prebuilt database mode is also supported.</td></tr>
+          <tr><td>License scan</td><td>Dependency licence inventory/policy evidence.</td><td>Uses <code>pip-licenses</code> JSON output for Python environments.</td></tr>
+          <tr><td>Runtime commands</td><td>Tests, profiling or benchmark evidence.</td><td>Configured commands are executed and their pass/fail state is recorded.</td></tr>
+          <tr><td>Coverage import</td><td>Test-depth context.</td><td>Parses Cobertura or LCOV and stores uncovered lines in the graph.</td></tr>
+        </tbody>
+      </table>
+    </section>
+
+    <section id="graph">
+      <h2>Incremental code graph</h2>
+      <p><code>review_agent/codegraph.py</code> keeps a local SQLite cache of repository structure. It hashes files, reparses only changed content, extracts Python AST symbols and generic patterns, then stores symbols, references, edges and coverage context.</p>
+      <pre><code>repository files ──hash/change detection──► SQLite graph cache
+                                              │
+          AST + generic extraction ───────────┼──► files / nodes / edges / refs
+          coverage parsers ───────────────────└──► uncovered-line context
+                                              │
+                                              ▼
+                   contextual symbols, callers and test-risk hints for agents</code></pre>
+      <p>This gives the LLM a compact dependency-aware context instead of forcing every specialist to reason from a whole repository dump. On a diff scan with no prior graph, the pipeline performs one full bootstrap; later runs are incremental.</p>
+    </section>
+
+    <section id="verification">
+      <h2>Verification, provenance and the gate</h2>
+      <p>Candidate findings pass through <code>verification.py</code> and the pipeline before they can affect CI. This is where the system separates a useful model suggestion from a reliable review signal.</p>
+      <div class="grid">
+        <div class="card"><h3>Location validation</h3><p>Findings must reference an in-scope repository file and a valid line. Invalid locations are discarded.</p></div>
+        <div class="card"><h3>Deduplication</h3><p>Equivalent findings are collapsed across built-in, tool and model sources.</p></div>
+        <div class="card"><h3>Provenance</h3><p>Signals are labelled deterministic, LLM plus deterministic, LLM plus coverage, or LLM-only.</p></div>
+        <div class="card"><h3>Policy controls</h3><p>Baselines and suppressions are verified; gate scope is restricted to new, unsuppressed findings meeting severity/confidence rules.</p></div>
+      </div>
+      <p>By default, a high- or critical-severity finding with sufficient confidence can fail the gate. Pure <code>llm</code>-source findings do not block by default; deterministic or corroborated evidence is required for blocking behaviour.</p>
+    </section>
+
+    <section id="trust">
+      <h2>Trust boundaries</h2>
+      <table>
+        <thead><tr><th>Boundary</th><th>Control</th><th>Reason</th></tr></thead>
+        <tbody>
+          <tr><td>Repository access</td><td>Safe path checks reject symlinks and paths outside the repository; requested head must match the checkout.</td><td>Prevents diff confusion and unintended file access.</td></tr>
+          <tr><td>Agent access</td><td>DeepAgents receives a virtual read-only filesystem with explicit allow paths and denies for <code>.env</code>, broad reads and writes.</td><td>Limits prompt/context exposure and blocks mutation.</td></tr>
+          <tr><td>Secrets in evidence</td><td>Built-in credential-rule evidence is redacted.</td><td>Reports should not become a new secret-distribution channel.</td></tr>
+          <tr><td>PR automation</td><td>Pull-request workflow runs offline deterministic scanning; the scheduled/manual trusted workflow may run model review with its secret.</td><td>Untrusted PR content does not receive model credentials.</td></tr>
+        </tbody>
+      </table>
+    </section>
+
+    <section id="state">
+      <h2>Finding state and reports</h2>
+      <p><code>review_agent/lifecycle.py</code> maintains a second SQLite store for finding lifecycles: <code>new</code>, <code>open</code>, <code>reappeared</code> and <code>resolved</code>. Only complete repository scans resolve prior findings; a diff cannot prove that an absent finding is fixed.</p>
+      <p><code>reporting.py</code> serialises one review result into JSON for automation, Markdown for humans and SARIF for code-scanning consumers. Scan metadata includes analyzer runs, graph status, lifecycle counts and LLM usage/error metrics.</p>
+    </section>
+
+    <section id="delivery">
+      <h2>CI delivery model</h2>
+      <pre><code>pull_request (untrusted)                 schedule / workflow_dispatch (trusted)
+          │                                              │
+          ▼                                              ▼
+offline deterministic diff scan                 Deep review allowed with OPENAI_API_KEY
+          │                                              │
+          ├── reports/review.{json,md,sarif} ────────────┤
+          ├── GitHub Actions job summary                 │
+          └── SARIF upload to code scanning              │
+                                                         ▼
+                                           same verification and gate contract</code></pre>
+      <p>The workflow has read-only repository permissions plus permission to upload security events. It validates the PR head before scanning and compares the base and head commit range, avoiding an accidental review of arbitrary checked-out content.</p>
+    </section>
+
+    <section id="repo-map">
+      <h2>Repository map</h2>
+      <table>
+        <thead><tr><th>Path</th><th>Responsibility</th></tr></thead>
+        <tbody>
+          <tr><td><code>review_agent/cli.py</code></td><td>CLI commands, exits and report orchestration.</td></tr>
+          <tr><td><code>review_agent/pipeline.py</code></td><td>End-to-end scan orchestration and quality gate.</td></tr>
+          <tr><td><code>review_agent/agent.py</code></td><td>DeepAgents construction, specialist selection, context/caching and model review.</td></tr>
+          <tr><td><code>review_agent/analyzers.py</code></td><td>External analyzer execution and evidence normalisation.</td></tr>
+          <tr><td><code>review_agent/scanners.py</code></td><td>Built-in deterministic rules.</td></tr>
+          <tr><td><code>review_agent/codegraph.py</code></td><td>Incremental SQLite graph and coverage context.</td></tr>
+          <tr><td><code>review_agent/verification.py</code></td><td>Finding validation, provenance, baselines and suppressions.</td></tr>
+          <tr><td><code>review_agent/lifecycle.py</code></td><td>Finding state reconciliation.</td></tr>
+          <tr><td><code>review_agent/reporting.py</code></td><td>JSON, Markdown and SARIF output.</td></tr>
+          <tr><td><code>.review-agent/config.yml</code></td><td>Models, analyzers, runtime commands and quality-gate policy.</td></tr>
+          <tr><td><code>.github/workflows/code-review-agent.yml</code></td><td>PR and trusted scheduled/manual execution.</td></tr>
+        </tbody>
+      </table>
+    </section>
+
+    <section id="operations">
+      <h2>Operating it</h2>
+      <p>Start with a deterministic local scan and review the generated Markdown report. Install the configured external tools before expecting their adapters to complete; CodeQL also needs the relevant query pack. Add <code>OPENAI_API_KEY</code> only when enabling the model-review layer.</p>
+      <pre><code>uv sync --extra dev
+uv run review-agent scan --repo . --offline
+uv run review-agent scan --repo .
+uv run review-agent ci --repo .</code></pre>
+      <p>The current configuration enables Semgrep, Gitleaks, OSV-Scanner, CodeQL in ephemeral-database mode, licence scanning and the configured runtime test command. Evidence status in each report is the operational source of truth: enabled does not mean a missing executable or query pack was successfully run.</p>
+    </section>
+    <footer>Generated as a repository-specific architecture guide. See README.md for installation and command reference.</footer>
+  </main>
+  <script>
+    const links = [...document.querySelectorAll('nav a')];
+    const observer = new IntersectionObserver(entries => entries.forEach(entry => {
+      if (entry.isIntersecting) links.forEach(link => link.classList.toggle('active', link.getAttribute('href') === '#' + entry.target.id));
+    }), { rootMargin: '-20% 0px -70% 0px' });
+    document.querySelectorAll('main section').forEach(section => observer.observe(section));
+  </script>
+</body>
+</html>

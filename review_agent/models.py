@@ -24,6 +24,14 @@ class Confidence(StrEnum):
     HIGH = "high"
 
 
+class FindingLifecycleState(StrEnum):
+    """Operational state across scans; independent from the review baseline state."""
+
+    NEW = "new"
+    OPEN = "open"
+    REAPPEARED = "reappeared"
+
+
 class Finding(BaseModel):
     id: str
     category: str
@@ -41,6 +49,7 @@ class Finding(BaseModel):
     policy_reference: str | None = None
     provenance: str = "unverified"
     state: str = "new"
+    lifecycle_state: FindingLifecycleState = FindingLifecycleState.NEW
     suppressed: bool = False
     suppression_reason: str | None = None
 
@@ -125,6 +134,7 @@ class ScanMetadata(BaseModel):
     scan_duration_ms: int = 0
     measured_evidence: list[str] = Field(default_factory=list)
     inferred_evidence: list[str] = Field(default_factory=list)
+    not_enabled_evidence: list[str] = Field(default_factory=list)
     unavailable_evidence: list[str] = Field(default_factory=list)
     analyzer_runs: list[AnalyzerRun] = Field(default_factory=list)
     graph_nodes: int = 0
@@ -144,6 +154,9 @@ class ScanMetadata(BaseModel):
     review_depth: str = "standard"
     findings_rejected: int = 0
     baseline_resolved: list[str] = Field(default_factory=list)
+    lifecycle_opened: int = 0
+    lifecycle_reappeared: int = 0
+    lifecycle_resolved: list[str] = Field(default_factory=list)
 
 
 class ReviewReport(BaseModel):

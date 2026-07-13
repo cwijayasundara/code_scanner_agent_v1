@@ -76,9 +76,86 @@ Deep Agent specialists review correctness, security, tests, organization policy,
 performance, but those results are reasoned findings rather than measurements.
 
 The scanner ingests Cobertura XML, LCOV, and configured SARIF reports. Optional Semgrep, Gitleaks,
-and OSV execution can be enabled in `.review-agent/config.yml`; unavailable tools are recorded rather
-than silently ignored. Runtime performance profiling is not yet integrated. A performance finding
-is static reasoning unless profiler evidence is explicitly listed in the report.
+OSV, CodeQL, license inventory, and runtime/benchmark commands can be enabled in
+`.review-agent/config.yml`; unavailable tools are recorded rather than silently ignored. A
+performance finding remains static reasoning unless configured runtime evidence is listed in the
+report.
+
+### Optional Evidence Adapters
+
+The following evidence sources are opt-in, so the scanner never downloads or executes an external
+tool without repository configuration:
+
+- **CodeQL:** by default, creates language-specific CodeQL databases in a temporary directory,
+  analyzes them, normalizes SARIF, then deletes the directory. For CI systems that already create
+  CodeQL databases, `codeql_mode: prebuilt` uses the supplied repository-local database instead.
+- **License policy:** configure a JSON-producing license command (the default is `pip-licenses`) and
+  an explicit `denied_licenses` list. Inventory alone does not create a policy finding.
+- **Runtime profiling/benchmarks:** configure trusted `runtime_commands`; each successful command is
+  recorded as measured evidence, and failures are visible in the analyzer-status report.
+- **OSV:** enable `run_osv` to execute `osv-scanner` and normalize dependency vulnerabilities.
+
+Example `.review-agent/config.yml`:
+
+```yaml
+analyzers:
+  run_codeql: true
+  # Ephemeral is the default. Override language detection or provide a build command when needed.
+  codeql_languages: ["python"]
+  codeql_build_command: ["uv", "run", "pytest"]
+  run_license_scan: true
+  denied_licenses: ["GPL-3.0", "AGPL-3.0"]
+  run_osv: true
+  runtime_commands:
+    - ["uv", "run", "pytest", "--benchmark-only"]
+```
+
+For a prebuilt CodeQL database, configure `codeql_mode: prebuilt`, `codeql_database`, and
+`codeql_queries`.
+
+### Full Scanner Setup
+
+The repository configuration enables CodeQL, OSV Scanner, license inventory, Semgrep, Gitleaks, and
+the test suite as runtime evidence. Install the project environment, then install the two native
+scanner CLIs and the CodeQL query pack:
+
+```bash
+# Project dependencies, including pip-licenses
+uv sync --extra dev --frozen
+
+# macOS (Homebrew)
+brew install --cask codeql
+brew install osv-scanner
+
+# Query packs are distributed separately from the CodeQL CLI bundle.
+codeql pack download codeql/python-queries
+```
+
+Verify the tools before a full scan:
+
+```bash
+codeql version
+osv-scanner --version
+uv run --no-editable pip-licenses --version
+```
+
+Run the full deterministic scanner locally:
+
+```bash
+uv run --no-editable python -m review_agent.cli scan --repo . --offline --quiet
+```
+
+The command writes Markdown, JSON, and SARIF reports under `reports/`. CodeQL creates temporary
+per-language databases under the system temporary directory and removes them after analysis. The
+CodeQL CLI and query packs must also be installed in CI; `pip-licenses` is provided by this
+project's locked Python environment. If an enabled binary is missing or fails, the report lists it
+under **Unavailable or Failed** rather than claiming the source was scanned.
+
+For an LLM-assisted scan, provide a trusted local environment file explicitly:
+
+```bash
+uv run --no-editable python -m review_agent.cli scan --repo . --env-file .env --depth deep
+```
 
 ## Incremental Code Graph
 
